@@ -1,0 +1,9 @@
+[Unit]
+Description=Lightweight Supabase read heartbeat to prevent Free-tier inactivity pausing
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /var/www/personal-site-dev/scripts/supabase-heartbeat.py --env-file /etc/vestaboard-history.env
+TimeoutStartSec=30s
