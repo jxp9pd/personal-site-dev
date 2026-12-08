@@ -236,5 +236,3 @@ export function formatFeatureDetails(feature) {
     ['Source', `${properties.source || 'unknown'}:${identity}`],
   ];
 }
-
-export const formatHoverDetails = formatFeatureDetails;
