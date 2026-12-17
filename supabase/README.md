@@ -22,6 +22,22 @@ in `vestaboard_fantasy`. See the weekly refresh section of the service README.
 
 ## Supabase access
 
+### Shared account
+
+The `shared-account` Edge Function handles username/password sign-in and
+anonymous recovery requests for the site and SF Journal. Deploy it without
+gateway JWT verification so signed-out clients can call it. Credentials are
+verified by Supabase Auth; the function returns session tokens, not the resolved
+email. Keep the redirect allowlist scoped to the site's `/profile.html` and
+`/reset-password.html` pages and configure production SMTP before enabling
+recovery. Requests currently share the function's outbound Auth rate limits;
+review Auth rate limits and trusted IP forwarding if traffic warrants it.
+
+Deploy both web clients before manually applying
+[`0012_restrict_email_for_username.sql`](0012_restrict_email_for_username.sql)
+to remove direct browser access to the legacy email lookup. Apply that
+restriction before inviting users to link real addresses.
+
 Code reaches Supabase through one of three seams; reuse the matching one
 instead of hand-building URLs and auth headers.
 

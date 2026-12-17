@@ -116,6 +116,17 @@
     ]
   },
   {
+    "output": "reset-password.html",
+    "title": "Reset Password — Penta Projects",
+    "assets": "site",
+    "layout": "narrow",
+    "header": {},
+    "source": "pages/reset-password.html",
+    "styles": [
+      "/assets/css/profile.css"
+    ]
+  },
+  {
     "output": "reports/election-spending/index.html",
     "title": "Federal election spending, 2000–2024 — Penta Projects",
     "description": "Compare Democratic and Republican spending across 13 federal election cycles, including reported Super PAC and other outside spending. Explore the charts, sources, and data.",

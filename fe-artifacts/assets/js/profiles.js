@@ -101,6 +101,7 @@ async function init({ gameSlug, headerMount, onAuthChange } = {}) {
         throw new Error(signupError(err));
       }
     },
+    onRecover: dataClient.requestPasswordReset,
     onLogout: () => dataClient.signOut(),
     onOpenProfile: () => {
       // Remember where we came from so the profile's "← Home" can return here.

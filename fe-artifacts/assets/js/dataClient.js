@@ -28,7 +28,9 @@ const QUIZ_LIST_COLUMNS = 'slug, name, description, center_lat, center_lng, zoom
 const PACK_LIST_COLUMNS = 'slug, name, description, art_svg';
 
 // One client instance for the whole app.
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: { detectSessionInUrl: location.pathname !== '/reset-password.html' },
+});
 
 // Normalizes a `quizzes` row into the shape the quiz page speaks (center as a
 // [lat, lng] pair), hiding the split lat/lng columns from callers.
@@ -56,25 +58,50 @@ export async function signUp({ email, password, username }) {
   return data;
 }
 
-// Resolves a username to its account email via the SECURITY DEFINER RPC (see
-// migration 0005). Returns null when no username matches. Throws only on a
-// genuine SDK error.
-export async function emailForUsername(username) {
-  const { data, error } = await supabase.rpc('email_for_username', { p_username: username });
-  if (error) throw error;
-  return data ?? null;
-}
-
-// Supabase's password grant only accepts an email, so we resolve the username
-// first. An unknown username throws the same "Invalid login credentials" shape
-// GoTrue uses for a bad password, so callers map both to one message and never
-// reveal whether a username exists.
 export async function signIn({ username, password }) {
-  const email = await emailForUsername(username);
-  if (!email) throw new Error('Invalid login credentials');
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data: tokens, error: loginError } = await supabase.functions.invoke('shared-account', {
+    body: { action: 'sign-in', identifier: username, password },
+  });
+  if (loginError) {
+    if (loginError.context?.status === 401) throw new Error('Invalid login credentials');
+    if (loginError.context?.status === 429) throw new Error('Too many attempts. Please try again later.');
+    throw new Error('Could not connect. Please try again.');
+  }
+  const { data, error } = await supabase.auth.setSession(tokens);
   if (error) throw error;
   return data;
+}
+
+export async function requestPasswordReset(identifier) {
+  const { error } = await supabase.functions.invoke('shared-account', {
+    body: { action: 'recover', identifier },
+  });
+  if (error) throw new Error('Could not connect. Please try again.');
+}
+
+export async function changeAccountEmail(email) {
+  const { error } = await supabase.auth.updateUser({ email }, {
+    emailRedirectTo: 'https://jpentakalos.com/profile.html',
+  });
+  if (error) throw error;
+}
+
+export async function changeAccountPassword(password) {
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) throw error;
+}
+
+export async function openPasswordRecovery({ access_token, refresh_token }) {
+  const recovery = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+    auth: { storageKey: 'penta-password-recovery', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  }).auth;
+  const { error } = await recovery.setSession({ access_token, refresh_token });
+  if (error) throw error;
+  return async password => {
+    const { error: updateError } = await recovery.updateUser({ password });
+    if (updateError) throw updateError;
+    await recovery.signOut({ scope: 'local' });
+  };
 }
 
 export async function signOut() {

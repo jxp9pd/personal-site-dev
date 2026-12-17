@@ -65,6 +65,7 @@ export function createAuthUI({
   mountButtonInto,
   onLogin,
   onSignup,
+  onRecover,
   onLogout,
   onOpenProfile,
 } = {}) {
@@ -72,6 +73,7 @@ export function createAuthUI({
 
   let loggedIn = false;
   let signupMode = false;
+  let recoveryMode = false;
 
   // ---- header button + menu ----
   const profile = document.createElement('div');
@@ -103,24 +105,26 @@ export function createAuthUI({
       <h2 class="pp-title">Log in</h2>
       <form class="pp-form">
         <div class="pp-field pp-field-username">
-          <label>Username</label>
-          <input type="text" class="pp-username" autocomplete="username" autocapitalize="off">
+          <label for="pp-auth-username">Username</label>
+          <input id="pp-auth-username" type="text" class="pp-username" autocomplete="username" autocapitalize="off">
         </div>
         <div class="pp-field pp-field-email" hidden>
           <label>Email</label>
           <input type="email" class="pp-email" autocomplete="email" autocapitalize="off">
         </div>
-        <div class="pp-field">
+        <div class="pp-field pp-field-password">
           <label>Password</label>
           <input type="password" class="pp-password" autocomplete="current-password">
         </div>
         <div class="pp-msg" role="alert" hidden></div>
+        <p class="pp-recovery-status" role="status" hidden></p>
         <button class="pp-submit" type="submit">Log in</button>
       </form>
       <div class="pp-toggle">
         <span class="pp-toggle-text">No account?</span>
         <button class="pp-toggle-btn" type="button">Sign up</button>
       </div>
+      <div class="pp-toggle"><button class="pp-toggle-btn pp-forgot" type="button">Forgot password?</button></div>
     </div>`;
   document.body.appendChild(overlay);
 
@@ -128,14 +132,18 @@ export function createAuthUI({
   const title = overlay.querySelector('.pp-title');
   const form = overlay.querySelector('.pp-form');
   const usernameInput = overlay.querySelector('.pp-username');
+  const usernameLabel = overlay.querySelector('label[for="pp-auth-username"]');
   const emailField = overlay.querySelector('.pp-field-email');
   const emailInput = overlay.querySelector('.pp-email');
   const passwordInput = overlay.querySelector('.pp-password');
+  const passwordField = overlay.querySelector('.pp-field-password');
   const submitBtn = overlay.querySelector('.pp-submit');
   const msg = overlay.querySelector('.pp-msg');
   const toggleText = overlay.querySelector('.pp-toggle-text');
   const toggleBtn = overlay.querySelector('.pp-toggle-btn');
   const closeBtn = overlay.querySelector('.pp-close');
+  const forgotBtn = overlay.querySelector('.pp-forgot');
+  const recoveryStatus = overlay.querySelector('.pp-recovery-status');
 
   // Always renders a plain string. A non-string (e.g. an Error whose `message`
   // is non-enumerable) would otherwise serialize to "{}" upstream.
@@ -162,12 +170,19 @@ export function createAuthUI({
     usernameInput.disabled = busy;
     emailInput.disabled = busy;
     passwordInput.disabled = busy;
-    submitBtn.textContent = busy ? 'Working…' : signupMode ? 'Sign up' : 'Log in';
+    toggleBtn.disabled = busy;
+    forgotBtn.disabled = busy;
+    submitBtn.textContent = busy ? 'Working…' : recoveryMode ? 'Send reset link' : signupMode ? 'Sign up' : 'Log in';
   }
 
   function setSignupMode(on) {
     signupMode = on;
+    recoveryMode = false;
     emailField.hidden = !on;
+    passwordField.hidden = false;
+    usernameLabel.textContent = 'Username';
+    recoveryStatus.hidden = true;
+    forgotBtn.hidden = on;
     title.textContent = on ? 'Sign up' : 'Log in';
     submitBtn.textContent = on ? 'Sign up' : 'Log in';
     passwordInput.autocomplete = on ? 'new-password' : 'current-password';
@@ -177,6 +192,7 @@ export function createAuthUI({
   }
 
   function openModal() {
+    setSignupMode(false);
     overlay.hidden = false;
     setTimeout(() => usernameInput.focus(), 0);
   }
@@ -215,6 +231,21 @@ export function createAuthUI({
     const password = passwordInput.value;
     const username = usernameInput.value.trim();
     showError('');
+    if (recoveryMode) {
+      if (!username) return showError('Enter your username or email.');
+      recoveryStatus.hidden = true;
+      setBusy(true);
+      try {
+        await onRecover(username);
+        recoveryStatus.textContent = 'If the account has an email that can receive mail, we’ll send a reset link.';
+        recoveryStatus.hidden = false;
+      } catch (err) {
+        showError(err?.message || 'Could not connect. Please try again.');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const missing = signupMode
       ? !username || !email || !password
       : !username || !password;
@@ -253,7 +284,20 @@ export function createAuthUI({
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !overlay.hidden) dismiss();
   });
-  toggleBtn.addEventListener('click', () => setSignupMode(!signupMode));
+  toggleBtn.addEventListener('click', () => setSignupMode(!signupMode && !recoveryMode));
+  forgotBtn.addEventListener('click', () => {
+    recoveryMode = true;
+    usernameLabel.textContent = 'Username or email';
+    passwordInput.value = '';
+    passwordField.hidden = true;
+    title.textContent = 'Reset password';
+    submitBtn.textContent = 'Send reset link';
+    toggleText.textContent = '';
+    toggleBtn.textContent = 'Back to log in';
+    forgotBtn.hidden = true;
+    showError('');
+    usernameInput.focus();
+  });
 
   profileBtn.addEventListener('click', () => {
     if (loggedIn) {
