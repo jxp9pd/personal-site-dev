@@ -12,7 +12,7 @@
 
 <script type="module">
 import { Profiles } from "./assets/js/profiles.js";
-import { getSession, fetchPlays, fetchProfileByUsername, updateProfile, onAuthStateChange }
+import { getSession, fetchPlays, fetchProfileByUsername, updateProfile, changeAccountEmail, changeAccountPassword, onAuthStateChange }
   from "./assets/js/dataClient.js";
 import { computeStats } from "./assets/js/stats.js";
 import { getGame, getModeLabel, gamesByCategory } from "./assets/js/manifest.js";
@@ -286,12 +286,76 @@ function profilePanelHtml(profile) {
     </div>`;
 }
 
+function accountPanelHtml(session) {
+  const email = session.user.email ?? "";
+  const domain = email.split("@").at(-1);
+  const placeholder = /(?:^|\.)example(?:\.(?:com|net|org))?$|\.(?:invalid|test|localhost)$/i.test(domain);
+  const emailHint = placeholder
+    ? "This account has a placeholder email and cannot receive confirmation. Ask the site owner to help link a real email."
+    : "We’ll email confirmation instructions before changing your address.";
+  return `
+    <div class="form">
+      <form class="form" id="emailForm">
+        <div class="row">
+          <label class="field-label" for="accountEmail">New email</label>
+          <input id="accountEmail" class="input" type="email" name="email" autocomplete="email" required ${placeholder ? "disabled" : ""}>
+          <span class="hint">${emailHint}</span>
+        </div>
+        <div class="actions">
+          <button class="button button-primary" type="submit" ${placeholder ? "disabled" : ""}>Change email</button>
+          <span class="note" role="status"></span>
+        </div>
+      </form>
+      <form class="form" id="passwordForm">
+        <div class="row">
+          <label class="field-label" for="accountPassword">New password</label>
+          <input id="accountPassword" class="input" type="password" name="password" autocomplete="new-password" minlength="6" required>
+        </div>
+        <div class="actions">
+          <button class="button button-primary" type="submit">Change password</button>
+          <span class="note" role="status"></span>
+        </div>
+      </form>
+    </div>`;
+}
+
+const accountNotes = new Map();
+
+function wireAccountForm(id, name, save, success, failure) {
+  const form = document.getElementById(id);
+  const button = form.querySelector("button");
+  const note = form.querySelector("[role=status]");
+  const userId = viewCtx.session.user.id;
+  const noteKey = `${userId}:${id}`;
+  if (accountNotes.has(noteKey)) note.textContent = accountNotes.get(noteKey);
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    const value = String(new FormData(form).get(name));
+    button.disabled = true;
+    note.textContent = "";
+    accountNotes.delete(noteKey);
+    try {
+      await save(value);
+      accountNotes.set(noteKey, success);
+      form.reset();
+      const current = document.getElementById(id);
+      if (viewCtx?.session?.user.id === userId && current) current.querySelector("[role=status]").textContent = success;
+    } catch {
+      note.textContent = failure;
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
 // ---- render + wiring ----
 
 // Render context for the profile currently on screen (own or public), kept so
 // tab switches / toggles / paging re-render without re-fetching.
 let viewCtx = null;
-let activeTab = "games";
+const initialTab = new URLSearchParams(location.search).get("tab") === "account" ? "account" : "games";
+let activeTab = initialTab;
 
 function renderContent() {
   const { session, profile, isOwnProfile, stats } = viewCtx;
@@ -311,11 +375,11 @@ function renderContent() {
     <div class="segmented tabs" role="tablist" aria-label="Profile sections">
       <button class="tab" role="tab" aria-selected="${activeTab === "games"}" id="tabGames" type="button">Games</button>
       <button class="tab" role="tab" aria-selected="${activeTab === "profile"}" id="tabProfile" type="button">Profile</button>
+      <button class="tab" role="tab" aria-selected="${activeTab === "account"}" id="tabAccount" type="button">Account</button>
     </div>` : "";
 
-  const panel = (isOwnProfile && activeTab === "profile")
-    ? profilePanelHtml(profile)
-    : gamesPanelHtml();
+  const panel = isOwnProfile && activeTab === "account" ? accountPanelHtml(session)
+    : isOwnProfile && activeTab === "profile" ? profilePanelHtml(profile) : gamesPanelHtml();
 
   content.innerHTML = `${header}${bioBlock}${tabs}${panel}`;
 
@@ -323,6 +387,10 @@ function renderContent() {
   wireRecordToggles();
   wirePager();
   if (isOwnProfile && activeTab === "profile") wireProfileForm();
+  if (isOwnProfile && activeTab === "account") {
+    wireAccountForm("emailForm", "email", changeAccountEmail, "Check your inbox for confirmation instructions.", "Could not change your email. Check the address and try again.");
+    wireAccountForm("passwordForm", "password", changeAccountPassword, "Password updated.", "Could not change your password. Try a different password.");
+  }
 }
 
 function wireTabs() {
@@ -332,6 +400,10 @@ function wireTabs() {
   });
   document.getElementById("tabProfile")?.addEventListener("click", () => {
     activeTab = "profile";
+    renderContent();
+  });
+  document.getElementById("tabAccount")?.addEventListener("click", () => {
+    activeTab = "account";
     renderContent();
   });
 }
@@ -490,6 +562,7 @@ async function refresh(sessionArg) {
   // Ownership (by user_id) gates email + the editable Profile tab; a ?u= that
   // resolves to the signed-in user's own row is therefore treated as self mode.
   const isOwnProfile = !!session && session.user.id === profile.user_id;
+  const previousUserId = viewCtx?.session?.user.id;
 
   viewCtx = {
     session,
@@ -498,7 +571,7 @@ async function refresh(sessionArg) {
     stats: computeStats(plays),
     logPlays: sortNewestFirst(plays),
   };
-  activeTab = "games";
+  if (viewCtx.session?.user.id !== previousUserId) activeTab = initialTab;
   selectedModes.clear();
   logPage = 1;
   renderContent();
@@ -513,7 +586,7 @@ function sortNewestFirst(plays) {
   });
 }
 
-onAuthStateChange((_event, session) => refresh(session ?? null));
+onAuthStateChange((_event, session) => { setTimeout(() => refresh(session ?? null), 0); });
 
 refresh();
 </script>
