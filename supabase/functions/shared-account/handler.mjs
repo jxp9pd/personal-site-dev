@@ -1,6 +1,12 @@
 const invalid = { error: 'Invalid login credentials' };
 const accepted = { accepted: true };
-const allowedOrigins = new Set(['https://jpentakalos.com']);
+const allowedOrigins = new Set([
+  'https://jpentakalos.com',
+  'http://127.0.0.1:8000',
+  'http://localhost:8000',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+]);
 
 function isPlaceholder(email) {
   const domain = email.split('@').at(-1).toLowerCase();

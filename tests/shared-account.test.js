@@ -20,10 +20,33 @@ function setup() {
     headers: { Origin: 'https://jpentakalos.com' },
     body: JSON.stringify(body),
   }));
-  return { send, lookup, signIn, recover, pending };
+  return { handler, send, lookup, signIn, recover, pending };
 }
 
 describe('shared account function', () => {
+  it.each([
+    'https://jpentakalos.com',
+    'http://127.0.0.1:8000',
+    'http://localhost:8000',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+  ])('allows CORS preflight from %s', async origin => {
+    const { handler } = setup();
+    const response = await handler(new Request('https://test.invalid', { method: 'OPTIONS', headers: { Origin: origin } }));
+    expect(response.status).toBe(204);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+  });
+
+  it('rejects other origins', async () => {
+    const { handler } = setup();
+    const response = await handler(new Request('https://test.invalid', {
+      method: 'OPTIONS',
+      headers: { Origin: 'http://localhost:8888' },
+    }));
+    expect(response.status).toBe(403);
+    expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
+  });
+
   it('signs in by username without including the resolved email in the response body', async () => {
     const { send, signIn } = setup();
     const response = await send({ action: 'sign-in', identifier: ' member ', password: 'pass' });
