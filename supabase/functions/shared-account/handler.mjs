@@ -34,7 +34,7 @@ export function createHandler({ lookup, signIn, recover, defer }) {
       if (identifier && identifier.length <= 320) {
         defer((async () => {
           try {
-            const email = identifier.includes('@') ? identifier : await lookup(identifier);
+            const email = await lookup(identifier) ?? (identifier.includes('@') ? identifier : null);
             if (email && !isPlaceholder(email)) await recover(email);
           } catch {
             console.error('Account recovery request failed');
