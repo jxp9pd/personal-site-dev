@@ -6,6 +6,8 @@ function setup() {
     member: 'member@domain.com',
     placeholder: 'test@example.com',
     'member@handle': 'linked@domain.com',
+    'shared@domain.com': 'other@domain.com',
+    'MEMBER@domain.com': 'member@domain.com',
   })[name] ?? null);
   const signIn = vi.fn(async email => ({
     status: email === 'member@domain.com' ? 200 : 400,
@@ -72,6 +74,25 @@ describe('shared account function', () => {
       expect(await response.json()).toEqual({ accepted: true });
     }
     await Promise.all(pending);
-    expect(recover.mock.calls).toEqual([['member@domain.com'], ['linked@domain.com'], ['email@domain.com']]);
+    expect(recover.mock.calls).toHaveLength(4);
+    expect(recover.mock.calls).toEqual(expect.arrayContaining([
+      ['member@domain.com'], ['member@handle'], ['linked@domain.com'], ['email@domain.com'],
+    ]));
+  });
+
+  it('recovers both accounts when an email is another account’s username', async () => {
+    const { send, recover, pending } = setup();
+    const response = await send({ action: 'recover', identifier: 'shared@domain.com' });
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ accepted: true });
+    await Promise.all(pending);
+    expect(recover.mock.calls).toEqual([['shared@domain.com'], ['other@domain.com']]);
+  });
+
+  it('only recovers once when the email and username resolve to the same inbox', async () => {
+    const { send, recover, pending } = setup();
+    await send({ action: 'recover', identifier: 'MEMBER@domain.com' });
+    await Promise.all(pending);
+    expect(recover.mock.calls).toEqual([['member@domain.com']]);
   });
 });

@@ -39,11 +39,22 @@ export function createHandler({ lookup, signIn, recover, defer }) {
     if (body?.action === 'recover') {
       if (identifier && identifier.length <= 320) {
         defer((async () => {
+          const recipients = new Map();
+          if (identifier.includes('@') && !isPlaceholder(identifier)) {
+            recipients.set(identifier.toLowerCase(), identifier);
+          }
           try {
-            const email = await lookup(identifier) ?? (identifier.includes('@') ? identifier : null);
-            if (email && !isPlaceholder(email)) await recover(email);
+            const email = await lookup(identifier);
+            if (email && !isPlaceholder(email)) recipients.set(email.toLowerCase(), email);
           } catch {
-            console.error('Account recovery request failed');
+            console.error('Account recovery lookup failed');
+          }
+          for (const email of recipients.values()) {
+            try {
+              await recover(email);
+            } catch {
+              console.error('Account recovery request failed');
+            }
           }
         })());
       }
