@@ -50,10 +50,11 @@ export function createHandler({ lookup, signIn, recover, defer }) {
     }
     try {
       const email = await lookup(identifier);
-      const result = await signIn(email ?? `${crypto.randomUUID()}@example.invalid`, password);
+      if (!email) return reply(invalid, 401);
+      const result = await signIn(email, password);
       if (result.status === 429) return reply({ error: 'Too many attempts. Please try again later.' }, 429);
       if (result.status >= 500) return reply({}, 503);
-      if (!email || !result.session) return reply(invalid, 401);
+      if (!result.session) return reply(invalid, 401);
       const { access_token, refresh_token } = result.session;
       return reply({ access_token, refresh_token });
     } catch {

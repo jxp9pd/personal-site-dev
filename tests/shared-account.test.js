@@ -29,12 +29,12 @@ describe('shared account function', () => {
     expect(signIn).toHaveBeenCalledWith('member@domain.com', 'pass');
   });
 
-  it('makes a password grant and returns a generic failure even for an unknown username', async () => {
+  it('returns a generic failure without using the Auth rate limit for an unknown username', async () => {
     const { send, signIn } = setup();
     const response = await send({ action: 'sign-in', identifier: 'unknown', password: 'pass' });
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: 'Invalid login credentials' });
-    expect(signIn).toHaveBeenCalledWith(expect.stringMatching(/@example\.invalid$/), 'pass');
+    expect(signIn).not.toHaveBeenCalled();
   });
 
   it('returns the same recovery response for emails, usernames, placeholders, and missing accounts', async () => {
